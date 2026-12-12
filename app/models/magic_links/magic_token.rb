@@ -9,6 +9,7 @@ module MagicLinks
 
     after_initialize :ensure_token
     before_create :ensure_unique_token
+    before_create :record_authenticatable_salt_digest
 
     TOKEN_STRENGTHS = {
       mild: 8,
@@ -32,6 +33,23 @@ module MagicLinks
           token.expire_in(expiry) if expiry.present?
         end
       end
+
+      # Devise derives the salt from the password hash, so it changes whenever the
+      # password does. Sessions and remember-me cookies are bound to it the same way.
+      def authenticatable_salt_digest_for(authenticatable)
+        salt = authenticatable.authenticatable_salt if authenticatable.respond_to?(:authenticatable_salt)
+        OpenSSL::Digest::SHA256.hexdigest(salt.to_s)
+      end
+    end
+
+    # True only when the token was issued for the authenticatable's current
+    # password. Tokens issued before a password change, or before the digest was
+    # recorded, are rejected.
+    def issued_for_current_password?(authenticatable = magic_token_authenticatable)
+      return false if authenticatable.nil? || authenticatable_salt_digest.blank?
+
+      Devise.secure_compare(authenticatable_salt_digest,
+                            self.class.authenticatable_salt_digest_for(authenticatable))
     end
 
     def expired?
@@ -96,6 +114,12 @@ module MagicLinks
 
     def generate_token(strength)
       Devise.friendly_token(TOKEN_STRENGTHS[strength])
+    end
+
+    def record_authenticatable_salt_digest
+      return if magic_token_authenticatable.nil?
+
+      self.authenticatable_salt_digest = self.class.authenticatable_salt_digest_for(magic_token_authenticatable)
     end
 
     def ensure_unique_token

@@ -8,10 +8,13 @@ module MagicLinks
 
       def authenticate!
         return unless magic_token.present? && magic_token.valid?
-        return unless valid_devise_mapping?
+
+        authenticatable = resource
+        return unless valid_devise_mapping?(authenticatable)
+        return revoke_magic_token unless magic_token.issued_for_current_password?(authenticatable)
         return unless permitted_action?
 
-        success!(resource)
+        success!(authenticatable)
       end
 
       def store?
@@ -24,8 +27,14 @@ module MagicLinks
 
       private
 
-      def valid_devise_mapping?
-        mapping.to == resource.class
+      def valid_devise_mapping?(authenticatable)
+        mapping.to == authenticatable.class
+      end
+
+      def revoke_magic_token
+        magic_token.destroy
+        cookies.delete(magic_token_key)
+        nil
       end
 
       def permitted_action?
