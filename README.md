@@ -107,5 +107,8 @@ MagicLinks.magic_token_cookie_expiry = 15.minutes
 
 By setting a short expiry it reduces security risks on shared devices.
 
+The magic token cookie is deleted when the user signs out through Devise (`sign_out`, `Devise::SessionsController#destroy`)
+or Warden (`warden.logout`).
+
 ## License
 The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).

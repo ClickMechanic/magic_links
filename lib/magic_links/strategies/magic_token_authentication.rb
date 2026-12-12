@@ -51,7 +51,7 @@ module MagicLinks
       end
 
       def magic_token_key
-        "#{scope}_magic_token"
+        MagicLinks.magic_token_cookie_key(scope)
       end
 
       def magic_token_cookie
