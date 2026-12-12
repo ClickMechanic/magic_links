@@ -21,6 +21,7 @@ module MagicLinks
         def handle
           return unless redirect_request?
           return root unless magic_token.present?
+          return revoke if scope && !magic_token.issued_for_current_password?
 
           cookies.encrypted[magic_token_key] = {value: magic_token.token, expires: cookie_expiry} if scope
           respond_with_redirect magic_token.target_path
@@ -28,6 +29,12 @@ module MagicLinks
 
         def root
           respond_with_redirect '/', 'to the home page (token not found)'
+        end
+
+        def revoke
+          cookies.delete(magic_token_key)
+          magic_token.destroy
+          root
         end
 
         attr_reader :request
