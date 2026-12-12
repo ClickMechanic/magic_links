@@ -21,5 +21,13 @@ module MagicLinks
         end
       end
     end
+
+    initializer 'magic_links.sign_out' do
+      Warden::Proxy.prepend MagicLinks::SignOut::WardenProxy
+
+      config.to_prepare do
+        Devise::SessionsController.include MagicLinks::SignOut::SessionsController
+      end
+    end
   end
 end
