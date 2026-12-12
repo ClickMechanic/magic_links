@@ -22,7 +22,7 @@ module MagicLinks
           return unless redirect_request?
           return root unless magic_token.present?
 
-          cookies.encrypted[magic_token_key] = {value: magic_token.token, expires: cookie_expiry} if scope
+          cookies.encrypted[magic_token_key] = cookie_options.merge(value: magic_token.token) if scope
           respond_with_redirect magic_token.target_path
         end
 
@@ -75,6 +75,17 @@ module MagicLinks
 
         def cookie_expiry
           MagicLinks.magic_token_cookie_expiry
+        end
+
+        # Secure follows the request scheme so plain-HTTP development still works,
+        # while any link redeemed over HTTPS is never sent back over HTTP.
+        def cookie_options
+          {
+            expires: cookie_expiry,
+            secure: request.ssl?,
+            httponly: true,
+            same_site: :lax
+          }
         end
       end
     end
