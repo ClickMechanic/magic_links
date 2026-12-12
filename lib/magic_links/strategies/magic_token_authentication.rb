@@ -47,7 +47,7 @@ module MagicLinks
       end
 
       def magic_token
-        @magic_token ||= MagicToken.find_by token: magic_token_cookie
+        @magic_token ||= MagicToken.find_by_raw_token(magic_token_cookie)
       end
 
       def magic_token_key

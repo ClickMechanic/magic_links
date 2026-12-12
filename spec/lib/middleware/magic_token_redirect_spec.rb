@@ -4,7 +4,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
   let(:app) { ->(env) { [200, {'Content-Type' => 'text/plain'}, ['OK']] } }
   let(:magic_token) { create :magic_token }
   let(:pattern) { "/#{('a'..'z').to_a.sample(2).join}/:token" }
-  let(:path) { pattern.sub(':token', magic_token.token) }
+  let(:path) { pattern.sub(':token', magic_token.raw_token) }
   let(:request) { Rack::MockRequest.new(subject) }
 
   before { MagicLinks.add_template(name: :test, pattern: pattern, action_scope: magic_token.action_scope, strength: :mild) }
@@ -32,7 +32,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
       # which acts on the response after MagicTokenRedirect.
       # Therefore we need only test that our middleware sets the cookie via ActionDispatch
       Rack::MockResponse.new(*subject.call(request.env))
-      expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+      expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.raw_token
     end
 
     context 'when cookie expiry is set' do
@@ -42,7 +42,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
 
       it 'overrides the cookie expiry' do
         Rack::MockResponse.new(*subject.call(request.env))
-        expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+        expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.raw_token
         sleep(1)
         expect(request.cookie_jar.encrypted[:user_magic_token]).to be_nil
       end
@@ -52,7 +52,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
 
         it 'sets the token as an encrypted cookie for the given scope' do
           Rack::MockResponse.new(*subject.call(request.env))
-          expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+          expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.raw_token
         end
       end
     end
@@ -109,7 +109,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
       subject { handler.token }
 
       it 'matches the token given in the path' do
-        expect(subject).to eq magic_token.token
+        expect(subject).to eq magic_token.raw_token
       end
 
       context 'with an invalid path' do

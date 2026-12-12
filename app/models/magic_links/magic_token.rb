@@ -32,7 +32,21 @@ module MagicLinks
           token.expire_in(expiry) if expiry.present?
         end
       end
+
+      def find_by_raw_token(raw_token)
+        return unless raw_token.is_a?(String) && raw_token.present?
+
+        find_by(token: digest(raw_token))
+      end
+
+      def digest(raw_token)
+        Devise.token_generator.digest(self, :token, raw_token)
+      end
     end
+
+    # The token column only ever holds a keyed digest. The raw token exists in
+    # memory on the instance that generated it, so it can be put in the link.
+    attr_reader :raw_token
 
     def expired?
       expires_at&.past?
@@ -70,7 +84,12 @@ module MagicLinks
     end
 
     def strength=(val)
-      self.token = generate_token(val)
+      self.raw_token = generate_token(val)
+    end
+
+    def raw_token=(val)
+      @raw_token = val
+      self.token = self.class.digest(val)
     end
 
     def strength
@@ -78,9 +97,9 @@ module MagicLinks
     end
 
     def token_strength
-      return unless token
+      return unless raw_token
 
-      case token.length
+      case raw_token.length
       when 32..64
         :strong
       when 16..31
@@ -91,7 +110,7 @@ module MagicLinks
     end
 
     def ensure_token
-      self.token ||= generate_token(strength)
+      self.raw_token = generate_token(strength) unless token
     end
 
     def generate_token(strength)
@@ -99,11 +118,11 @@ module MagicLinks
     end
 
     def ensure_unique_token
-      self.token ||= generate_token(strength)
+      self.raw_token = generate_token(strength) unless token
       loop do
         return unless MagicToken.where(token: token).first
 
-        self.token = generate_token(strength)
+        self.raw_token = generate_token(strength)
       end
     end
   end

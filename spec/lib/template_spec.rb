@@ -81,7 +81,9 @@ describe MagicLinks::Template do
     it 'returns a magic link path with the new token' do
       result = subject
       new_token = MagicLinks::MagicToken.last
-      expect(result).to eq pattern.sub(':token', new_token.token)
+      raw_token = unit.token_for(result)
+      expect(result).to eq pattern.sub(':token', raw_token)
+      expect(new_token.token).to eq MagicLinks::MagicToken.digest(raw_token)
     end
 
     context 'when an expiry value is provided' do

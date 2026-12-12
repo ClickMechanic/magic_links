@@ -18,7 +18,7 @@ describe MagicLinks::MagicToken do
     it 'uses Devise.friendly_token' do
       expected = Devise.friendly_token(16)
       expect(Devise).to receive(:friendly_token).and_return(expected)
-      expect(subject.token).to eq expected
+      expect(subject.raw_token).to eq expected
     end
 
     context 'when a token already exists' do

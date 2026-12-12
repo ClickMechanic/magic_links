@@ -24,7 +24,7 @@ module MagicLinks
     def magic_link_for(user, path, expiry = nil)
       expiry ||= self.expiry
       magic_token = magic_token_for(user, path, expiry)
-      pattern.sub(':token', magic_token.token)
+      pattern.sub(':token', magic_token.raw_token)
     end
 
     def magic_url_for(user, path, expiry = nil)

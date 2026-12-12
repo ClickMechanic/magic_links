@@ -24,7 +24,7 @@ describe MagicLinks::Strategies::MagicTokenAuthentication do
       it { is_expected.not_to be_valid }
 
       context 'when there is a cookie for the requested scope' do
-        before { request.cookie_jar.encrypted["#{magic_token.scope}_magic_token"] = magic_token.token }
+        before { request.cookie_jar.encrypted["#{magic_token.scope}_magic_token"] = magic_token.raw_token }
 
         it { is_expected.to be_valid }
       end
@@ -32,7 +32,7 @@ describe MagicLinks::Strategies::MagicTokenAuthentication do
   end
 
   describe '#authenticate!' do
-    before { request.cookie_jar.encrypted["#{magic_token.scope}_magic_token"] = magic_token.token }
+    before { request.cookie_jar.encrypted["#{magic_token.scope}_magic_token"] = magic_token.raw_token }
 
     context 'when all is correct' do
       it 'succeeds with the authenticatable scope' do
