@@ -15,9 +15,17 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
     # The middleware depends on ActionDispatch::Cookies middleware.
     # The following ensures the relevant `action_dispatch` env settings are in place
     # to support calls to ActionDispatch::Request
+    let(:nonce) { 'placeholder-nonce' }
+    let(:confirmation) { {'token' => Digest::SHA256.hexdigest(magic_token.token), 'nonce' => nonce} }
+    let(:submitted_nonce) { nonce }
+    let(:headers) { {'Sec-Fetch-Site' => 'same-origin'} }
     let(:request) do
       ActionDispatch::TestRequest.create.tap do |request|
         request.path = path
+        request.request_method = 'POST'
+        request.request_parameters = {'magic_links_confirmation' => submitted_nonce}
+        headers.each { |name, value| request.headers[name] = value }
+        request.cookie_jar.encrypted['magic_links_confirmation'] = {value: confirmation}
       end
     end
 
@@ -62,7 +70,68 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
 
       it 'does not set a cookie' do
         Rack::MockResponse.new(*subject.call(request.env))
-        expect(request.cookie_jar.to_hash).to be_empty
+        expect(request.cookie_jar.encrypted[:user_magic_token]).to be_nil
+      end
+    end
+
+    shared_examples 'an unconfirmed redemption' do |status|
+      it 'renders the confirmation page without setting the token cookie' do
+        response = Rack::MockResponse.new(*subject.call(request.env))
+        expect(response.status).to eq status
+        expect(response.header['Location']).to be_nil
+        expect(response.header['X-Frame-Options']).to eq 'DENY'
+        expect(response.body).to include(%(<form method="post" action="#{path}">))
+        expect(request.cookie_jar.encrypted[:user_magic_token]).to be_nil
+      end
+    end
+
+    %w[GET HEAD PUT PATCH DELETE].each do |method|
+      context "when the link is requested with #{method}" do
+        before { request.request_method = method }
+
+        it_behaves_like 'an unconfirmed redemption', 200
+      end
+    end
+
+    context 'when the confirmation nonce is missing' do
+      let(:submitted_nonce) { nil }
+
+      it_behaves_like 'an unconfirmed redemption', 403
+    end
+
+    context 'when the confirmation nonce does not match' do
+      let(:submitted_nonce) { 'another-placeholder' }
+
+      it_behaves_like 'an unconfirmed redemption', 403
+    end
+
+    context 'when the confirmation was issued for a different token' do
+      let(:confirmation) { {'token' => Digest::SHA256.hexdigest('other'), 'nonce' => nonce} }
+
+      it_behaves_like 'an unconfirmed redemption', 403
+    end
+
+    context 'when the confirmation is submitted cross-site' do
+      let(:headers) { {'Sec-Fetch-Site' => 'cross-site'} }
+
+      it_behaves_like 'an unconfirmed redemption', 403
+    end
+
+    context 'when the confirmation is submitted from another origin' do
+      let(:headers) { {'Origin' => 'https://attacker.example'} }
+
+      it_behaves_like 'an unconfirmed redemption', 403
+    end
+
+    context 'when the confirmation page is requested' do
+      before { request.request_method = 'GET' }
+
+      it 'issues a nonce cookie bound to the token and embeds the nonce in the form' do
+        response = Rack::MockResponse.new(*subject.call(request.env))
+        issued = request.cookie_jar.encrypted['magic_links_confirmation']
+        expect(issued['token']).to eq Digest::SHA256.hexdigest(magic_token.token)
+        expect(issued['nonce']).not_to eq nonce
+        expect(response.body).to include(%(value="#{issued['nonce']}"))
       end
     end
   end
