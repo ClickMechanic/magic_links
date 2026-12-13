@@ -43,6 +43,26 @@ module MagicLinks
       self
     end
 
+    # Swaps the presented token for a fresh one so the original value (e.g. from a URL)
+    # can never be redeemed again. The swap only succeeds against the token value this
+    # record was loaded with, so concurrent redemptions of the same value yield at most
+    # one replacement. Returns the replacement token, or nil if it was already redeemed.
+    def redeem!
+      presented = token
+      begin
+        replacement = generate_token(strength)
+        rotated = MagicToken.where(id: id, token: presented)
+                            .update_all(token: replacement, updated_at: Time.current)
+      rescue ActiveRecord::RecordNotUnique
+        retry
+      end
+      return unless rotated == 1
+
+      self.token = replacement
+      clear_attribute_changes([:token])
+      replacement
+    end
+
     def mild?
       strength == :mild
     end
