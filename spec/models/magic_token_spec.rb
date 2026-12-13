@@ -76,6 +76,23 @@ describe MagicLinks::MagicToken do
     end
   end
 
+  describe '#redeem!' do
+    it 'replaces the stored token with a new one of the same strength' do
+      original_token = subject.token
+      replacement = subject.redeem!
+      expect(replacement).not_to eq original_token
+      expect(replacement.length).to eq original_token.length
+      expect(subject.reload.token).to eq replacement
+      expect(described_class.find_by(token: original_token)).to be_nil
+    end
+
+    it 'can only be redeemed once for a given token value' do
+      stale_copy = described_class.find(subject.id)
+      expect(subject.redeem!).to be_present
+      expect(stale_copy.redeem!).to be_nil
+    end
+  end
+
   describe '.for' do
     let(:user) { create :user }
     let(:dummy) { build :magic_token }

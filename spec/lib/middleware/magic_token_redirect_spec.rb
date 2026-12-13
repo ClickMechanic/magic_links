@@ -32,7 +32,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
       # which acts on the response after MagicTokenRedirect.
       # Therefore we need only test that our middleware sets the cookie via ActionDispatch
       Rack::MockResponse.new(*subject.call(request.env))
-      expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+      expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.reload.token
     end
 
     context 'when cookie expiry is set' do
@@ -42,7 +42,7 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
 
       it 'overrides the cookie expiry' do
         Rack::MockResponse.new(*subject.call(request.env))
-        expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+        expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.reload.token
         sleep(1)
         expect(request.cookie_jar.encrypted[:user_magic_token]).to be_nil
       end
@@ -52,8 +52,43 @@ describe MagicLinks::Middleware::MagicTokenRedirect do
 
         it 'sets the token as an encrypted cookie for the given scope' do
           Rack::MockResponse.new(*subject.call(request.env))
-          expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.token
+          expect(request.cookie_jar.encrypted[:user_magic_token]).to eq magic_token.reload.token
         end
+      end
+    end
+
+    it 'replaces the token from the path so the path can not be redeemed again' do
+      original_token = magic_token.token
+      Rack::MockResponse.new(*subject.call(request.env))
+      expect(request.cookie_jar.encrypted[:user_magic_token]).not_to eq original_token
+      expect(MagicLinks::MagicToken.find_by(token: original_token)).to be_nil
+    end
+
+    context 'when the same path is requested again' do
+      let(:replay) do
+        ActionDispatch::TestRequest.create.tap do |replay|
+          replay.path = path
+        end
+      end
+
+      before { Rack::MockResponse.new(*subject.call(request.env)) }
+
+      it 'redirects to the home page without setting a cookie' do
+        response = Rack::MockResponse.new(*subject.call(replay.env))
+        expect(response.status).to eq 302
+        expect(response.header['Location']).to eq '/'
+        expect(replay.cookie_jar.to_hash).to be_empty
+      end
+    end
+
+    context 'when the token has expired' do
+      before { magic_token.update_column(:expires_at, 1.minute.ago) }
+
+      it 'does not set a cookie or replace the token' do
+        original_token = magic_token.token
+        Rack::MockResponse.new(*subject.call(request.env))
+        expect(request.cookie_jar.to_hash).to be_empty
+        expect(magic_token.reload.token).to eq original_token
       end
     end
 

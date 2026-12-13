@@ -22,7 +22,12 @@ module MagicLinks
           return unless redirect_request?
           return root unless magic_token.present?
 
-          cookies.encrypted[magic_token_key] = {value: magic_token.token, expires: cookie_expiry} if scope
+          if scope && !magic_token.expired?
+            session_token = magic_token.redeem!
+            return root unless session_token
+
+            cookies.encrypted[magic_token_key] = {value: session_token, expires: cookie_expiry}
+          end
           respond_with_redirect magic_token.target_path
         end
 
